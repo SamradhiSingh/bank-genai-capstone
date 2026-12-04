@@ -1,0 +1,9 @@
+{
+  "id": "rag-answer",
+  "version": "v1",
+  "description": "E1 baseline: plain prompt. No role, no rules, no output format. Used only to compare in experiment E1; never active in production.",
+  "params": { "temperature": 0.2, "top_p": 1, "max_tokens": 500 },
+  "jsonOutput": false,
+  "system": "You are a helpful assistant.",
+  "user": "{{context}}\n\nQuestion: {{question}}"
+}

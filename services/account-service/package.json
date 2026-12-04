@@ -1,0 +1,16 @@
+{
+  "name": "account-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Open accounts, view balances, list accounts. Owns balances and applies atomic, idempotent postings.",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "pg": "^8.23.1"
+  }
+}

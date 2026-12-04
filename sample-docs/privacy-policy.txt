@@ -1,0 +1,19 @@
+KOSHA BANK: PRIVACY POLICY
+
+1. What we collect
+------------------
+Kosha Bank collects identity and contact details (name, address, phone, email), KYC documents, account and transaction data, device and login information, and recordings of calls with our contact centre.
+2. How we use your data
+-----------------------
+We use your data to open and operate your accounts, to prevent fraud, to meet legal and regulatory obligations, and, with your consent, to tell you about products. We never sell your personal data.
+
+3. The AI assistant
+-------------------
+Questions you ask the Kosha Bank AI assistant are processed by AI services hosted in the bank's Microsoft Azure environment. Card numbers, Aadhaar numbers, phone numbers and email addresses are masked before a question is processed or stored. The assistant can read only your own transactions, and only when you ask about them.
+4. How long we keep data
+------------------------
+Account and transaction records are kept for 10 years after the account is closed, as required by the Prevention of Money Laundering Act. AI assistant audit logs, which contain masked questions only, are kept for 12 months.
+
+5. Your rights
+--------------
+You can ask to see, correct or update your personal data, and you can withdraw consent for marketing at any time. Write to the Data Protection Officer at privacy@koshabank.example; we respond within 30 days.

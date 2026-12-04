@@ -1,0 +1,9 @@
+{
+  "id": "model-only",
+  "version": "v1",
+  "description": "Experiment E5 baseline: the model answers from its own knowledge with no retrieved context and no grounding rule. Never used in production.",
+  "params": { "temperature": 0.1, "top_p": 1, "max_tokens": 400 },
+  "jsonOutput": false,
+  "system": "You are the virtual assistant of {{bank}}, an Indian retail bank. Answer the customer's question in 2-4 sentences.",
+  "user": "{{question}}"
+}

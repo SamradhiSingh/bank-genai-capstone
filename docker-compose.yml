@@ -1,0 +1,142 @@
+# Kosha Bank: AI-enabled retail bank on microservices.
+#   cp .env.example .env    (fill in your Azure OpenAI + Azure Blob Storage values)
+#   docker compose up --build
+# Web UI: http://localhost:3000   API gateway: http://localhost:8080   (all other services are internal only)
+# Every service has its own database container; nothing is shared except the Redis event broker.
+
+x-node: &node
+  restart: unless-stopped
+  env_file: .env
+  healthcheck:
+    test: ["CMD-SHELL", "wget -qO- http://localhost:$${PORT}/health >/dev/null || exit 1"]
+    interval: 10s
+    timeout: 3s
+    retries: 12
+    start_period: 15s
+
+x-pg: &pg
+  image: postgres:16-alpine
+  restart: unless-stopped
+  environment: &pgenv
+    POSTGRES_USER: bank
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U bank -d $${POSTGRES_DB}"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+
+services:
+  # ---------- infrastructure ----------
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis-data:/data]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 20 }
+
+  auth-db:         { <<: *pg, environment: { <<: *pgenv, POSTGRES_DB: auth_db },         volumes: [auth-data:/var/lib/postgresql/data] }
+  customer-db:     { <<: *pg, environment: { <<: *pgenv, POSTGRES_DB: customer_db },     volumes: [customer-data:/var/lib/postgresql/data] }
+  account-db:      { <<: *pg, environment: { <<: *pgenv, POSTGRES_DB: account_db },      volumes: [account-data:/var/lib/postgresql/data] }
+  transaction-db:  { <<: *pg, environment: { <<: *pgenv, POSTGRES_DB: transaction_db },  volumes: [transaction-data:/var/lib/postgresql/data] }
+  notification-db: { <<: *pg, environment: { <<: *pgenv, POSTGRES_DB: notification_db }, volumes: [notification-data:/var/lib/postgresql/data] }
+  # local vector database (pgvector) used only by ai-assistant-service
+  vector-db:       { <<: *pg, image: pgvector/pgvector:pg16, environment: { <<: *pgenv, POSTGRES_DB: ai_db }, volumes: [vector-data:/var/lib/postgresql/data] }
+
+  # ---------- microservices ----------
+  auth-service:
+    <<: *node
+    build: ./services/auth-service
+    environment: { SERVICE_NAME: auth-service, PORT: 3001, DATABASE_URL: "postgres://bank:${POSTGRES_PASSWORD}@auth-db:5432/auth_db" }
+    depends_on: { auth-db: { condition: service_healthy }, redis: { condition: service_healthy } }
+
+  customer-service:
+    <<: *node
+    build: ./services/customer-service
+    environment: { SERVICE_NAME: customer-service, PORT: 3002, DATABASE_URL: "postgres://bank:${POSTGRES_PASSWORD}@customer-db:5432/customer_db" }
+    depends_on: { customer-db: { condition: service_healthy } }
+
+  account-service:
+    <<: *node
+    build: ./services/account-service
+    environment: { SERVICE_NAME: account-service, PORT: 3003, DATABASE_URL: "postgres://bank:${POSTGRES_PASSWORD}@account-db:5432/account_db", CUSTOMER_SERVICE_URL: "http://customer-service:3002" }
+    depends_on: { account-db: { condition: service_healthy }, customer-service: { condition: service_healthy } }
+
+  transaction-service:
+    <<: *node
+    build: ./services/transaction-service
+    environment: { SERVICE_NAME: transaction-service, PORT: 3004, DATABASE_URL: "postgres://bank:${POSTGRES_PASSWORD}@transaction-db:5432/transaction_db", ACCOUNT_SERVICE_URL: "http://account-service:3003" }
+    depends_on: { transaction-db: { condition: service_healthy }, redis: { condition: service_healthy }, account-service: { condition: service_healthy } }
+
+  notification-service:
+    <<: *node
+    build: ./services/notification-service
+    environment: { SERVICE_NAME: notification-service, PORT: 3005, DATABASE_URL: "postgres://bank:${POSTGRES_PASSWORD}@notification-db:5432/notification_db" }
+    depends_on: { notification-db: { condition: service_healthy }, redis: { condition: service_healthy } }
+
+  document-service:
+    <<: *node
+    build: ./services/document-service
+    environment: { SERVICE_NAME: document-service, PORT: 3006 }
+    depends_on: { redis: { condition: service_healthy } }
+
+  ai-assistant-service:
+    <<: *node
+    build: ./services/ai-assistant-service
+    environment:
+      SERVICE_NAME: ai-assistant-service
+      PORT: 3007
+      DATABASE_URL: "postgres://bank:${POSTGRES_PASSWORD}@vector-db:5432/ai_db"
+      ACCOUNT_SERVICE_URL: "http://account-service:3003"
+      TRANSACTION_SERVICE_URL: "http://transaction-service:3004"
+      PROMPTS_DIR: /app/prompts
+    volumes:
+      - ./prompts:/app/prompts:ro      # versioned prompt templates (D4)
+      - ./eval:/app/eval               # evaluation set in, experiment results out (D5, D6)
+      - ./docs:/app/docs               # docs/05-experiments.md results table is filled in by the runner
+    depends_on: { vector-db: { condition: service_healthy }, redis: { condition: service_healthy }, account-service: { condition: service_healthy } }
+
+  api-gateway:
+    <<: *node
+    build: ./services/api-gateway
+    ports: ["8080:8080"]
+    environment:
+      SERVICE_NAME: api-gateway
+      PORT: 8080
+      AUTH_SERVICE_URL: http://auth-service:3001
+      CUSTOMER_SERVICE_URL: http://customer-service:3002
+      ACCOUNT_SERVICE_URL: http://account-service:3003
+      TRANSACTION_SERVICE_URL: http://transaction-service:3004
+      NOTIFICATION_SERVICE_URL: http://notification-service:3005
+      DOCUMENT_SERVICE_URL: http://document-service:3006
+      AI_SERVICE_URL: http://ai-assistant-service:3007
+    depends_on:
+      auth-service: { condition: service_healthy }
+      customer-service: { condition: service_healthy }
+      account-service: { condition: service_healthy }
+      transaction-service: { condition: service_healthy }
+      notification-service: { condition: service_healthy }
+      document-service: { condition: service_healthy }
+      ai-assistant-service: { condition: service_healthy }
+
+  web:
+    build: ./services/web
+    restart: unless-stopped
+    ports: ["3000:80"]
+    depends_on: { api-gateway: { condition: service_healthy } }
+
+  # ---------- optional: offline Blob Storage emulator (docker compose --profile offline up) ----------
+  # Only for working without Azure. The assessment requires real Azure Blob Storage for the final demo.
+  azurite:
+    profiles: [offline]
+    image: mcr.microsoft.com/azure-storage/azurite
+    command: ["azurite-blob", "--blobHost", "0.0.0.0", "--loose"]
+    ports: ["10000:10000"]
+
+volumes:
+  redis-data:
+  auth-data:
+  customer-data:
+  account-data:
+  transaction-data:
+  notification-data:
+  vector-data:

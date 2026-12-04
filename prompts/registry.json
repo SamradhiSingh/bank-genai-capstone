@@ -1,0 +1,11 @@
+{
+  "description": "Active version of each prompt template. Change a version here (and restart ai-assistant-service) to switch prompts. Every AI call logs template id + version in the audit log.",
+  "active": {
+    "rag-answer": "v3",
+    "explain-transactions": "v1",
+    "model-only": "v1"
+  },
+  "history": [
+    { "date": "2026-12-04", "template": "rag-answer", "version": "v3", "reason": "Initial choice: structured JSON + few-shot. Re-confirm with experiment E1 (npm run experiments) on your Azure deployment." }
+  ]
+}

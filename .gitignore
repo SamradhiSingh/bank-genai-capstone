@@ -1,0 +1,24 @@
+# secrets: never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# dependencies and builds
+node_modules/
+dist/
+coverage/
+
+# local experiment runs (commit the summary you want to keep by copying it into docs/05-experiments.md)
+eval/results/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+
+# local Redis dumps
+*.rdb
